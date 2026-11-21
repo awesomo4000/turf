@@ -1,6 +1,13 @@
 # Automation work
 
-Work in order; macOS first. Windows/Linux ports follow verified contracts.
+The embedding feature priorities are in the [deduplicated request review](specs/feature-requests/embedding-backlog.md). This file tracks existing work and test coverage; its historical order is not a strict implementation queue. macOS first. Windows/Linux ports follow verified contracts.
+
+- [ ] Export a supported Zig `turf` module with native build dependencies and an external-consumer build test.
+- [ ] Define a host-owned native pane API, event-loop integration, lifetime/cancellation, and language-neutral ownership contract.
+- [ ] Expose existing regional capture through the pane API with owned in-memory results and shared geometry/lifecycle checks. See [embedded capture request](specs/feature-requests/04-embedded-pane-region-capture.md).
+- [ ] Add scoped scroll/input controls and effective per-axis geometry after platform feasibility checks.
+- [ ] Investigate live transforms, detail/presentation completion, bounded backing memory, and capture/hold behavior before committing to those guarantees. See the request review for dependencies and acceptance gates.
+- [ ] Publish a driver protocol reference and independent wire conformance tests; add selector clicks alongside the existing wait/frame tasks. Review [request 03](specs/feature-requests/03-driver-protocol.md) caveats in the request review before implementation.
 
 - [ ] Port hidden titlebar, hidden controls, square corners, and modifier-drag modes to GTK4 and Windows, preserving a native drag region, window controls, edge resizing, and viewport coordinates. macOS uses full-height web content under native controls and data-turf-drag regions.
 
@@ -9,7 +16,7 @@ Work in order; macOS first. Windows/Linux ports follow verified contracts.
 - [x] Add optional AbortSignal subscription cleanup with pre-abort, unsubscribe, dispatch-snapshot, and cross-realm regression tests. See [request 02](specs/feature-requests/02-turf-on-signal-feature-request.md).
 - [x] On feature/request-02-pubsub: account retained bytes per topic, use fixed document-ready replay, and add bounded macOS publish/recv plus polling turfctl listen with loss reporting. Native regressions cover 1,000 retained updates and simultaneous listeners.
 - [ ] Port the emit server contract to Linux/Windows and run the shared delivery/retention tests. Keep capability reporting truthful until each backend is implemented.
-- [ ] Follow emit with bounded JSON-lines input and explicit backpressure; make latest-only coalescing opt-in for state feeds. Document a controlled iframe forwarding pattern first. Defer handler replies and reverse-direction listen until routing, multiple subscribers, and connection concurrency have defined contracts.
+- [ ] Follow emit with bounded JSON-lines input and explicit backpressure; make latest-only coalescing opt-in for state feeds. Document a controlled iframe forwarding pattern first. Reverse-direction publish/recv/listen exists on macOS; defer handler request/reply routing until ownership and connection concurrency have defined contracts.
 - [ ] Add an embedder navigation-policy callback with allow/deny/handled decisions and unchanged behavior when unset. See [navigation-policy request](specs/feature-requests/00-turf-navpolicy-feature-request.md). Use host rather than initial for embedder loads, treat causes as best-effort metadata, and track automation origin through asynchronous callbacks. Define redirects, new-window requests, callback reentrancy, and handled-as-accepted semantics. Test refused automation navigation preserves the page and messaging, plus subframes, redirects, repeated loads, and no-policy compatibility.
 
 - [x] Capture evaluation exceptions and rejected promises as structured RPC errors.

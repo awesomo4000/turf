@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const turf = @import("turf.zig");
+extern fn TurfSetApplicationIcon(bytes: [*]const u8, length: usize) bool;
 
 // Keep backend tracing quiet in normal runs, including Debug builds.
 pub const std_options: std.Options = .{ .log_level = .info };
@@ -113,6 +114,10 @@ pub fn main(init: std.process.Init) !void {
 
     // Create window first
     window.createWindow();
+    if (@import("builtin").target.os.tag == .macos) {
+        const icon = @embedFile("assets/Turf.icns");
+        if (!TurfSetApplicationIcon(icon.ptr, icon.len)) return error.InvalidApplicationIcon;
+    }
 
     if (target) |arg| {
         if (std.mem.startsWith(

@@ -114,6 +114,10 @@ pub fn build(b: *std.Build) void {
     switch (target_os) {
         .macos => {
             addMacOSSDK(b, exe.root_module, macos_sdk);
+            exe.root_module.addCSourceFile(.{
+                .file = b.path("src/platforms/macos/app_icon.m"),
+                .flags = &.{"-fobjc-arc"},
+            });
             exe.root_module.linkFramework("Cocoa", .{});
             exe.root_module.linkFramework("WebKit", .{});
             exe.root_module.linkFramework("CoreGraphics", .{});

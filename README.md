@@ -513,6 +513,10 @@ Use `--title "Build status"` to set the native window title. The default is
 `𝓽𝓾𝓻𝓯`, matching the cursive lowercase logo. This does not change the page's
 HTML title or the title supplied by an embedder through `WindowConfig.title`.
 
+On macOS, the standalone `turf` executable embeds its Dock icon and installs it
+at startup, without an `.app` bundle or runtime icon files. Embedding applications
+keep their own branding. The source asset is `src/assets/Turf.icns`.
+
 On macOS, `--titlebar hidden` extends the webview to the top of the window,
 under the traffic-light buttons. There is no reserved titlebar row. Edge resizing
 and native window controls remain. `--titlebar normal` is the default; embedders
