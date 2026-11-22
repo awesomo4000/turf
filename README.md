@@ -64,6 +64,56 @@ Linux uses explicit public C ABI declarations to avoid Zig 0.16 GTK header
 translation failures. Check these declarations against the installed development
 headers with `python3 tests/linux_abi.py`; this requires `cc` and `pkg-config`.
 
+### Embedding from Zig
+
+Add Turf as a Zig package dependency, then import its public window module:
+
+```zig
+const turf_dep = b.dependency("turf", .{ .target = target, .optimize = optimize });
+exe.root_module.addImport("turf", turf_dep.module("turf"));
+```
+
+Application code uses `const turf = @import("turf");`. The module supplies its
+native bridge sources, frameworks, and system-library links. Remove any manual
+compilation of Turf's bridge sources when migrating to this import, to avoid
+duplicate symbols. Platform development packages are still required. For macOS
+cross-compilation, pass `.@"macos-sdk" = sdk_path` as an additional dependency option.
+
+On Windows, install the bundled loader beside your executable using the public
+dependency path:
+
+```zig
+if (target.result.os.tag == .windows) {
+    const loader = b.addInstallBinFile(
+        turf_dep.namedLazyPath("webview2-loader"), "WebView2Loader.dll",
+    );
+    b.getInstallStep().dependOn(&loader.step);
+}
+```
+
+The WebView2 Runtime must also be installed. Importing a module does not run a
+dependency's install step, so the DLL installation is explicit. Turf's standalone
+Dock icon is not included in the window module.
+
+This exports the existing `Window` API. It does not yet provide arbitrary native
+pane attachment or an externally owned event loop. Use the public lifecycle and
+threading rules below.
+
+The separate consumer project in `tests/fixtures/package` exercises package
+resolution and native linking without importing private paths or compiling bridge
+sources itself:
+
+```bash
+zig build --build-file tests/fixtures/package/build.zig --prefix /tmp/turf-package-out
+/tmp/turf-package-out/bin/turf-package-consumer
+```
+
+With no arguments, the fixture exits without opening a window. Given a private
+automation endpoint, it runs a hidden, unfocused window for runtime testing.
+Run `python3 tests/package_export.py --zig /path/to/zig` to build it from a
+temporary copy containing only the package manifest's published files. Add
+`--target x86_64-windows` to check cross-compilation and loader installation.
+
 ### Usage
 
 ```bash
@@ -282,8 +332,8 @@ remove the stale socket yourself. Automation controls this application, includin
 executing page JavaScript and closing its window. Keep it disabled when unused.
 No private WebKit APIs are required. macOS does not require SIP changes.
 
-The macOS bridge now includes `automation.m` alongside `cocoa_bridge.m`; embedding
-builds that compile the bridge themselves must compile both with ARC and link
+The public `turf` module supplies the native dependencies below. Custom non-package
+builds on macOS must compile `automation.m` and `cocoa_bridge.m` with ARC and link
 Cocoa, WebKit, and CoreGraphics. Linux builds compile `src/platforms/linux/automation.c` and
 link GTK4, WebKitGTK 6, JavaScriptCoreGTK 6, and X11. The bundled library,
 executable, and demo builds already include the Linux bridge. Foreground native

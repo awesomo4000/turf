@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 awesomo4000
 
 const std = @import("std");
-const turf = @import("turf.zig");
+const turf = @import("turf");
 extern fn TurfSetApplicationIcon(bytes: [*]const u8, length: usize) bool;
 
 // Keep backend tracing quiet in normal runs, including Debug builds.

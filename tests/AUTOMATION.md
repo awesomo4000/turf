@@ -191,6 +191,25 @@ the root TODO.md.
 
 ## Linux and Windows
 
+The package export checks build a separate consumer from only the published
+manifest files, without private source imports or manually supplied native links:
+
+```bash
+python3 tests/package_export.py --zig /path/to/zig
+zig build --build-file tests/fixtures/package/build.zig --prefix package-out
+python3 tests/automation_xvfb.py --package package-out/bin/turf-package-consumer
+```
+
+For the native Windows runtime check, build the same fixture and use:
+
+```powershell
+./tests/automation_windows_session.ps1 -Binary ./package-out/bin/turf-package-consumer.exe -Package
+```
+
+The consumer starts hidden, then the test shows it without focus and checks
+evaluation, a regional PNG, navigation, and clean shutdown. The Windows fixture
+installs WebView2Loader.dll through the dependency's public named path.
+
 Build and run unit tests natively with Zig 0.17.0. Linux needs GTK4, WebKitGTK 6,
 Xvfb, xauth, and dbus-run-session. Run diagnostics on a private X display:
 

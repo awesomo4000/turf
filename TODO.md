@@ -2,7 +2,7 @@
 
 The embedding feature priorities are in the [deduplicated request review](specs/feature-requests/embedding-backlog.md). This file tracks existing work and test coverage; its historical order is not a strict implementation queue. macOS first. Windows/Linux ports follow verified contracts.
 
-- [ ] Export a supported Zig `turf` module with native build dependencies and an external-consumer build test.
+- [x] Export a supported Zig `turf` module with native build dependencies and an external-consumer build test. Native macOS/Linux/Windows package builds, unit tests, and consumer startup/evaluation/capture/navigation/shutdown verified. Linux uses private Xvfb; Windows uses an existing desktop session. Windows x86_64 cross-build also verified.
 - [ ] Define a host-owned native pane API, event-loop integration, lifetime/cancellation, and language-neutral ownership contract.
 - [ ] Expose existing regional capture through the pane API with owned in-memory results and shared geometry/lifecycle checks. See [embedded capture request](specs/feature-requests/04-embedded-pane-region-capture.md).
 - [ ] Add scoped scroll/input controls and effective per-axis geometry after platform feasibility checks.

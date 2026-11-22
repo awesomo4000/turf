@@ -45,6 +45,12 @@ def main():
                         if result.returncode and mounted():
                             raise RuntimeError(f'Cannot unmount test runtime: {mount}')
     # A private display needs no window manager. X11 input targets Turf directly.
+    if '--package' in sys.argv:
+        sys.argv.remove('--inside-xvfb')
+        sys.argv.remove('--package')
+        import package_runtime
+        package_runtime.main()
+        return 0
     if '--client' in sys.argv:
         sys.argv.remove('--inside-xvfb')
         sys.argv.remove('--client')

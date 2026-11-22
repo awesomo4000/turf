@@ -1,0 +1,8 @@
+.{
+    .name = .turf_package_consumer,
+    .fingerprint = 0x8e41c4805eeddf47,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{ .turf = .{ .path = "../../.." } },
+    .paths = .{ "build.zig", "build.zig.zon", "main.zig" },
+}

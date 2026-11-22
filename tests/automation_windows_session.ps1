@@ -11,6 +11,7 @@ param(
     [switch]$Placement,
     [switch]$Regions,
     [switch]$Client,
+    [switch]$Package,
     [string]$BaselineBinary
 )
 $ErrorActionPreference = 'Stop'
@@ -21,6 +22,7 @@ $test = Join-Path $PSScriptRoot 'automation_windows.py'
 if ($Protocol) { $test = Join-Path $PSScriptRoot 'automation_windows_protocol.py' }
 if ($Diagnostics) { $test = Join-Path $PSScriptRoot 'automation_diagnostics_portable.py' }
 if ($Client) { $test = Join-Path $PSScriptRoot 'turfctl_client.py' }
+if ($Package) { $test = Join-Path $PSScriptRoot 'package_runtime.py' }
 if ($Regions) { $test = Join-Path $PSScriptRoot 'screenshot_regions_portable.py' }
 if ($Placement) { $test = Join-Path $PSScriptRoot 'window_placement.py' }
 $name = 'TurfSmoke-' + [Guid]::NewGuid().ToString('N')
