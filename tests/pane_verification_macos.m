@@ -246,6 +246,52 @@ static void input(NSWindow *window, NSView *a, NSView *b) {
        "marked-text update/commit, Unicode/selection, contenteditable, pane "
        "ownership, detach while composing");
 }
+// Interactive test: only physical input and the installed system IME write
+// text. The host records DOM evidence; candidate-panel appearance needs
+// observation.
+static void manualIME(NSWindow *window, NSView *a, NSView *b) {
+  const char *html =
+      "<meta charset='utf-8'><style>body{font:14px system-ui;margin:12px}"
+      "input,[contenteditable]{font:20px system-ui;width:95%;border:1px solid "
+      "#888;"
+      "min-height:28px;margin:6px 0}button{margin-top:8px}</style>"
+      "<b>Physical IME test</b><input placeholder='Input field'>"
+      "<div contenteditable aria-label='Editable text'></div>"
+      "<button onclick='window.done=true'>Finish test</button>"
+      "<script>window.events=[];window.done=false;"
+      "for(const k of ['keydown','compositionstart','compositionupdate',"
+      "'compositionend','input'])document.addEventListener(k,e=>events.push({"
+      "type:e.type,key:e.key,data:e.data,trusted:e.isTrusted,"
+      "target:e.target.tagName,time:performance.now()}));</script>";
+  TurfPane *p = create(a), *q = create(b);
+  load(p, html);
+  load(q, html);
+  assert(turf_pane_set_visible(p, 1) == 0 && turf_pane_set_visible(q, 1) == 0);
+  window.title = @"Turf physical IME test";
+  [window orderFront:nil];
+  puts("READY: click the test window; physical input only. Evidence: "
+       "/tmp/turf-pane-ime.json");
+  fflush(stdout);
+  NSString *expression =
+      @"({input:document.querySelector('input').value,"
+       "editable:document.querySelector('[contenteditable]').textContent,"
+       "done:window.done,events:window.events})";
+  NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1800];
+  while (window.visible && deadline.timeIntervalSinceNow > 0) {
+    NSDictionary *left = eval(p, expression), *right = eval(q, expression);
+    NSData *json = [NSJSONSerialization
+        dataWithJSONObject:@{@"left" : left, @"right" : right}
+                   options:NSJSONWritingPrettyPrinted
+                     error:nil];
+    assert([json writeToFile:@"/tmp/turf-pane-ime.json" atomically:YES]);
+    if ([left[@"done"] boolValue] || [right[@"done"] boolValue])
+      break;
+    pump(.25);
+  }
+  assert(turf_pane_destroy(q) == 0 && turf_pane_destroy(p) == 0);
+  puts("RECORDED: review physical IME evidence and candidate-panel "
+       "observations; no automatic pass claim");
+}
 @interface ExecutionProbe : NSObject <WKScriptMessageHandler>
 @property BOOL entered;
 @end
@@ -445,6 +491,12 @@ int main(int argc, const char **argv) {
                     activated = YES;
                 }];
     [NSApplication sharedApplication];
+    // Command-line hosts default to a noninteractive activation policy.
+    // Physical IME testing needs normal click-to-focus AppKit behavior.
+    if ([mode isEqual:@"manual-ime"]) {
+      assert([NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]);
+      [NSApp finishLaunching];
+    }
     NSWindow *window =
         [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 640, 220)
                                     styleMask:NSWindowStyleMaskTitled
@@ -464,7 +516,7 @@ int main(int argc, const char **argv) {
            *b = [[NSView alloc] initWithFrame:NSMakeRect(330, 10, 300, 190)];
     [window.contentView addSubview:a];
     [window.contentView addSubview:b];
-    if ([mode isEqual:@"input"]) {
+    if ([mode isEqual:@"input"] || [mode isEqual:@"manual-ime"]) {
       const char *choice = getenv("TURF_TEST_SCREEN");
       assert(choice && *choice);
       NSScreen *selected = nil;
@@ -480,7 +532,10 @@ int main(int argc, const char **argv) {
                                  NSMidX(frame) - window.frame.size.width / 2,
                                  frame.origin.y + frame.size.height / 6 -
                                      window.frame.size.height / 2)];
-      input(window, a, b);
+      if ([mode isEqual:@"manual-ime"])
+        manualIME(window, a, b);
+      else
+        input(window, a, b);
     } else if ([mode isEqual:@"crash"])
       termination(a);
     else if ([mode isEqual:@"alloc"])
@@ -491,6 +546,8 @@ int main(int argc, const char **argv) {
     pump(.05);
     [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:observer];
     [NSNotificationCenter.defaultCenter removeObserver:keyObserver];
+    if ([mode isEqual:@"manual-ime"])
+      return 0;
     assert(!activated && !becameKey && !window.keyWindow);
     pid_t after =
         NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;

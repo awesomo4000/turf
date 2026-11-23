@@ -131,7 +131,8 @@ TURF_TEST_SCREEN='your display name' python3 tests/embedder_lifecycle_macos.py
   Japanese marked-text updates/commit, Unicode replacement, contenteditable,
   two-pane input isolation, and detach/close during composition. It drives the
   native text-input client without activating the app. Physical keyboard input,
-  input-source switching, and third-party IME candidate panels are not covered.
+  input-source switching, and third-party IME candidate panels are not covered by
+  the automated suite. See the interactive check below.
 - The crash check waits for JavaScript to start, then kills only the fixture's
   verified WebContent PID. It requires one terminal failure, a termination notice,
   and successful explicit reload with a newer document generation. Test-only PID
@@ -171,3 +172,20 @@ shared library, independently of the Zig wrapper. One run observed a changed
 foreground application; a repeat passed. The fixture now records activation
 notifications as well as initial/final foreground IDs for future diagnosis. This
 observation is not attributed to user input or Turf without that evidence.
+
+### Interactive Japanese IME check, 11/23/2026
+
+A user exercised the installed Apple Japanese Romaji input method in both panes
+and reported that candidate menus appeared and conversions worked. The fixture
+recorded 265 trusted DOM events, including composition start/update/end in input
+and contenteditable controls. Candidate cycling produced hiragana, katakana,
+Latin, and kanji alternatives. Final left-pane text was `hello 日本語` in the
+input and `abc` in contenteditable; the right input contained `日本語`.
+This supports physical typing, conversion, and return to Latin input. Input-source
+selection itself was not instrumented, and candidate geometry/dismissal was not
+independently measured. Third-party IMEs remain untested.
+
+The first interactive host did not accept keyboard focus. Giving this test mode
+NSApplicationActivationPolicyRegular and calling finishLaunching fixed it.
+This was a test-host setup change, not a change to the embedded pane API. Hosts
+remain responsible for application activation and their native event loop.

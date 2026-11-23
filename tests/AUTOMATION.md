@@ -356,3 +356,20 @@ text-client composition rather than installing or selecting a system IME.
 The fixture uses WebKit's asynchronous marked-text query where available because
 [the synchronous implementation returns placeholder state](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/mac/WebViewImpl.mm).
 This query and process-ID introspection are confined to the test fixture.
+
+For an interactive physical-keyboard/IME check, build and launch the native fixture:
+
+```sh
+clang -g -fobjc-arc -Wall -Wextra -Werror tests/pane_verification_macos.m \
+  src/platforms/macos/pane.m -framework Cocoa -framework WebKit -o /tmp/turf-pane-ime
+TURF_TEST_SCREEN='your display name' /tmp/turf-pane-ime manual-ime
+```
+
+This opt-in mode enables normal click-to-focus application behavior. Click a text
+field, type Latin text, switch to Japanese Hiragana using the system input menu,
+type `nihongo`, and use Space/arrows/Return to select a conversion. Repeat in the
+editable area and other pane, then switch back to U.S. and type `abc`. Observe
+candidate-panel placement and dismissal. Click Finish test to close the fixture.
+It records text and trusted DOM events in `/tmp/turf-pane-ime.json`; inspect that
+file together with the human observations before recording a result. It does not
+claim an automatic pass or programmatically switch the system input source.
