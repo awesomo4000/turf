@@ -13,6 +13,11 @@ const backend = switch (builtin.target.os.tag) {
     else => @compileError("Unsupported platform"),
 };
 
+// Ensure native callback exports are available even to pane-only consumers.
+comptime {
+    _ = backend;
+}
+
 // JavaScript bridge code to inject (platform-specific)
 const turf_js_inject = switch (builtin.target.os.tag) {
     .windows => @embedFile("web/platforms/windows/turf.js"),
@@ -49,6 +54,8 @@ const polling_js =
 ;
 
 // Re-export common types
+pub const pane = @import("pane.zig");
+
 pub const WindowConfig = common.WindowConfig;
 pub const Titlebar = common.Titlebar;
 pub const WindowControls = common.WindowControls;

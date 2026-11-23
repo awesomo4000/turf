@@ -332,3 +332,27 @@ positions. Real-server tests cover file/stdin evaluation, regional PNG output,
 a 33 MiB grab, tiny chunks, failed reads, page-state cleanup, empty blobs, native
 commands, diagnostics, and a separately compiled Zig library consumer. Build
 `test-turfctl-build` first to install that consumer fixture.
+
+## Host-owned macOS panes
+
+Build `zig build pane test-pane-build test-embedder-build test`, then run:
+
+```sh
+./zig-out/bin/pane-lifecycle
+TURF_TEST_SCREEN='your display name' python3 tests/pane_macos.py --sanitizers
+TURF_TEST_SCREEN='your display name' python3 tests/embedder_lifecycle_macos.py
+```
+
+The pane runner supports `--mode input`, `--mode crash`, and `--mode alloc`.
+It saves per-stage logs and a JSON report with compiler, OS, and WebKit versions
+in a temporary directory, or in `--output-dir`. Input uses a visible window at
+the chosen screen's lower-third center without activation. Crash and allocation
+checks keep their windows hidden. The crash test verifies its own WebContent
+PID, executable, and owner before terminating that exact process.
+
+See [the pane contract](../specs/embedding-pane-api.md#verification-and-remaining-gates)
+for assertions, measured results, and coverage limits. Input exercises native
+text-client composition rather than installing or selecting a system IME.
+The fixture uses WebKit's asynchronous marked-text query where available because
+[the synchronous implementation returns placeholder state](https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/mac/WebViewImpl.mm).
+This query and process-ID introspection are confined to the test fixture.

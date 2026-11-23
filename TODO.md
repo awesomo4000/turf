@@ -1,9 +1,11 @@
 # Automation work
 
-The embedding feature priorities are in the [deduplicated request review](specs/feature-requests/embedding-backlog.md). This file tracks existing work and test coverage; its historical order is not a strict implementation queue. macOS first. Windows/Linux ports follow verified contracts.
+The embedding feature priorities are in the [deduplicated request review](specs/feature-requests/10-embedding-backlog.md). The linked 10-00 through 10-15 specs define individual implementation chunks and verification gates. This file tracks existing work and test coverage; its historical order is not a strict implementation queue. macOS first. Windows/Linux ports follow verified contracts.
+
+Current priority: the Sprawl path, 10-02 → 10-09 → 10-03/10-08 → 10-10 → 10-11. Navigation policy and general driver work remain queued.
 
 - [x] Export a supported Zig `turf` module with native build dependencies and an external-consumer build test. Native macOS/Linux/Windows package builds, unit tests, and consumer startup/evaluation/capture/navigation/shutdown verified. Linux uses private Xvfb; Windows uses an existing desktop session. Windows x86_64 cross-build also verified.
-- [ ] Define a host-owned native pane API, event-loop integration, lifetime/cancellation, and language-neutral ownership contract.
+- [ ] Finish the host-owned native pane API and verification gates. Initial macOS C/Zig attachment, lifecycle, bounded evaluation, cancellation, and event notification are implemented; see [the pane contract](specs/embedding-pane-api.md). macOS visible native input/composition, real process termination/recovery, allocation measurements, and ASan/UBSan checks passed on 11/23/2026. Physical IME candidate-panel testing is not covered. Other-platform feasibility remains deferred.
 - [ ] Expose existing regional capture through the pane API with owned in-memory results and shared geometry/lifecycle checks. See [embedded capture request](specs/feature-requests/04-embedded-pane-region-capture.md).
 - [ ] Add scoped scroll/input controls and effective per-axis geometry after platform feasibility checks.
 - [ ] Investigate live transforms, detail/presentation completion, bounded backing memory, and capture/hold behavior before committing to those guarantees. See the request review for dependencies and acceptance gates.

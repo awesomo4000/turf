@@ -114,6 +114,11 @@ Run `python3 tests/package_export.py --zig /path/to/zig` to build it from a
 temporary copy containing only the package manifest's published files. Add
 `--target x86_64-windows` to check cross-compilation and loader installation.
 
+An initial macOS host-owned pane API is also available through `turf.pane.Pane`
+and `zig build pane` for C/FFI hosts. It attaches to a host NSView and leaves the
+application/event loop with the host. See the [pane API contract](specs/embedding-pane-api.md)
+for supported operations, ownership, limits, and the remaining verification gates.
+
 ### Usage
 
 ```bash

@@ -44,12 +44,30 @@ pub fn build(b: *std.Build) void {
     const run_client_tests = b.addRunArtifact(client_tests);
     b.step("test-turfctl", "Test the standalone automation client").dependOn(&run_client_tests.step);
 
+    // Separate native pane artifact for C/FFI hosts that own their window/loop.
+    if (target_os == .macos) {
+        const pane_mod = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+        addMacOSSDK(b, pane_mod, macos_sdk);
+        pane_mod.addCSourceFile(.{ .file = b.path("src/platforms/macos/pane.m"), .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra" } });
+        for ([_][]const u8{ "Cocoa", "WebKit" }) |framework| pane_mod.linkFramework(framework, .{});
+        const pane_lib = b.addLibrary(.{ .name = "turf-pane", .linkage = .dynamic, .root_module = pane_mod });
+        const install_pane = b.addInstallArtifact(pane_lib, .{});
+        b.getInstallStep().dependOn(&install_pane.step);
+        const header = b.addInstallHeaderFile(b.path("include/turf_pane.h"), "turf_pane.h");
+        b.getInstallStep().dependOn(&header.step);
+        const pane_step = b.step("pane", "Build the macOS host-owned pane C ABI");
+        pane_step.dependOn(&install_pane.step);
+        pane_step.dependOn(&header.step);
+    }
+
     // Public window module owns its native sources and link dependencies.
     const libturf = b.addModule("turf", .{
         .root_source_file = b.path("src/turf.zig"),
         .target = target,
         .optimize = optimize,
     });
+
+    libturf.addIncludePath(b.path("include"));
 
     const exe_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -71,6 +89,7 @@ pub fn build(b: *std.Build) void {
             addMacOSSDK(b, libturf, macos_sdk);
             for ([_][]const u8{ "Cocoa", "WebKit", "CoreGraphics" }) |framework| libturf.linkFramework(framework, .{});
             addMacOSBridge(b, libturf, coverage_objects);
+            libturf.addCSourceFile(.{ .file = b.path("src/platforms/macos/pane.m"), .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra" } });
             libturf.link_libc = true;
         },
         .linux => {
@@ -184,6 +203,17 @@ pub fn build(b: *std.Build) void {
         embedder_mod.link_libc = true;
         const install_embedder = b.addInstallArtifact(embedder, .{});
         b.step("test-embedder-build", "Build the macOS embedder lifecycle fixture").dependOn(&install_embedder.step);
+    }
+
+    if (target_os == .macos) {
+        const pane_test_mod = b.createModule(.{ .root_source_file = b.path("tests/fixtures/pane/library.zig"), .target = target, .optimize = optimize });
+        pane_test_mod.link_libc = true;
+        pane_test_mod.addImport("turf", libturf);
+        addMacOSSDK(b, pane_test_mod, macos_sdk);
+        pane_test_mod.addCSourceFile(.{ .file = b.path("tests/pane_lifecycle_macos.m"), .flags = &.{ "-fobjc-arc", "-Wall", "-Wextra", "-DTURF_PANE_ZIG_TEST" } });
+        const pane_test = b.addExecutable(.{ .name = "pane-lifecycle", .root_module = pane_test_mod });
+        const install_test = b.addInstallArtifact(pane_test, .{});
+        b.step("test-pane-build", "Build host-owned pane C/Zig lifecycle tests").dependOn(&install_test.step);
     }
 
     // Test configuration

@@ -1,9 +1,15 @@
-# Embedding request review
+# Embedding implementation backlog
 
-Reviewed 11/21/2026 against the current checkout. This is a proposed order of
-work, not a promise that every requested platform behavior is implementable.
-Original reports remain unchanged. Status reflects source inspection and the
-existing test record; this review did not run new runtime tests.
+Initial review 11/21/2026; split into implementation chunks 11/22/2026.
+Original reports remain unchanged. The numbered work items below are the working
+plan and refine the original proposals where noted. Numbers give a suggested
+sequence, not a requirement that independent work wait for every earlier item.
+Dependencies in each spec are the actual prerequisites. Unknown platform behavior
+must be investigated before it becomes an API guarantee.
+
+The package export is complete in 9a0264a, with native macOS/Linux/Windows build
+and runtime verification. All other entries are planned, investigative, or
+deferred; writing these specs does not mark their features implemented.
 
 ## Sources and deduplication
 
@@ -21,29 +27,46 @@ The root `01-feature-requests.md` points to `x/01-feature-requests.md`; it is no
 another request. The `x/` directory is ignored by Git. This tracked summary keeps
 the decisions available without requiring that directory in a checkout.
 
-## Recommended order
+## Work items
 
-| Order | Work | First deliverable and reason |
+Each file is a reviewable feature chunk with its own checkpoints and acceptance
+checks. Original requests 00 through 04 remain source material; the matching
+10-series files define implementation boundaries and deliberate refinements.
+
+| Item | Feature | Status |
 | --- | --- | --- |
-| 1 | Export the Zig window library properly | A consumer imports `dependency.module("turf")` with native sources and link dependencies supplied by Turf. Today `turfctl` is exported with `addModule`, while the window library uses `createModule`. Verify with a separate consumer project that never imports private source paths. |
-| 2 | Navigation-policy callback | Allow, deny, or explicitly handle navigation while preserving current behavior when unset. Prevent an automation command or link from replacing the host application's UI. Follow the existing TODO refinements for redirects, origin tracking, reentrancy, and accepted-versus-completed results. |
-| 3 | Supported host-owned pane and lifetime contract | Establish attachment, detachment, host event-loop integration, main-thread rules, document/request identity, and close/cancel behavior. Start with one pane in a minimal native host. Define a language-neutral ABI and buffer/callback ownership alongside the Zig API. The existing public `Window` API is not a supported arbitrary-host pane API. |
-| 4 | Embedded regional capture | Reuse the existing screenshot implementation through that pane API. Return in-memory PNG plus region, pixel size, scale, and document/request identity. Preserve no-focus behavior and stale-capture checks. Raw RGBA and host-managed image overlays can follow. This satisfies request 04 and the capture portion of the zoom report without requiring the whole zoom system. |
-| 5 | Automation connection fairness | Stop an idle or long-running client from blocking unrelated clients. Bound connections, requests, queued work, and responses; define mutation ordering and disconnect behavior. Polling `recv`/`listen` solves the reverse-message use case but does not solve general server serialization. Do this before introducing long waits that would worsen contention. |
-| 6 | Driver contract and ordinary page actions | Publish the protocol reference and raw-socket conformance tests, then selector clicks and bounded waits, then same-origin frame targeting/listing. Reuse existing frame/wait TODOs. Add document identity so callers can distinguish a stale target from a missing element. Documentation can start before item 5. |
-| 7 | Scoped input and effective geometry | Query per-axis content bounds, gutters, and scrollbar policy. Add separately scoped user-scroll suppression and native-bar visibility where supported, with prior-state restoration and overlapping-scope ownership. Preserve programmatic automation and host gesture delivery. This combines the scrolling request, scrollbar audit, and relevant input-ownership requests. |
-| 8 | Live transforms and detail/presentation transactions | First investigate what each native backend can actually guarantee. Separate presentation scale from page layout/detail; validate clipping, hit testing, focus/IME, momentum ownership, resize, and completion. Coalesce superseded work and bound native backing memory. Only then add capture-and-hold/release behavior tied to the strongest supported completion signal. |
-| 9 | Messaging parity and bulk input | Port emit/retention/publish/recv to Linux and Windows; add bounded JSONL input and chunked upload as separate operations. Preserve loss reporting and opt-in coalescing. These remain useful outside complex native embedding. |
-| 10 | Optional session gateway | Explicitly supplied endpoints, ownership, and grouped operations. Defer until direct clients and pane identity are sufficient. No global process discovery or dependency on executable names. |
+| 10-00 | [Public Zig package export](10-00-embed-package-export.md) | Complete |
+| 10-01 | [Host navigation policy](10-01-embed-navigation-policy.md) | Planned |
+| 10-02 | [Host-owned pane and lifetime API](10-02-embed-pane-lifecycle.md) | macOS verified; other platforms deferred |
+| 10-03 | [Direct embedded regional capture](10-03-embed-regional-capture.md) | Planned |
+| 10-04 | [Independent automation connections](10-04-embed-connection-fairness.md) | Planned |
+| 10-05 | [Driver contract and selector clicks](10-05-embed-driver-actions.md) | Planned |
+| 10-06 | [Bounded condition waits](10-06-embed-condition-waits.md) | Planned |
+| 10-07 | [Same-origin frame targeting and identity](10-07-embed-frame-targeting.md) | Planned |
+| 10-08 | [Scoped scrolling and effective pane geometry](10-08-embed-scroll-scopes.md) | Planned |
+| 10-09 | [Live transform and completion feasibility](10-09-embed-transform-feasibility.md) | Investigation |
+| 10-10 | [Bounded detail and presentation transactions](10-10-embed-detail-transactions.md) | Blocked on feasibility |
+| 10-11 | [Capture-and-hold presentation](10-11-embed-capture-hold.md) | Blocked on capture and completion contracts |
+| 10-12 | [Messaging parity across native backends](10-12-embed-messaging-parity.md) | Planned |
+| 10-13 | [Bounded JSONL message input](10-13-embed-jsonl-input.md) | Planned |
+| 10-14 | [Bounded chunked upload](10-14-embed-chunked-upload.md) | Planned |
+| 10-15 | [Explicit-session gateway](10-15-embed-session-gateway.md) | Deferred design |
 
-Items 3 and 8 are architectural work, not small flags. Item 3 should deliver the
-minimum needed for item 4 rather than attempting every transform and compositor
-feature at once. If a current embedder is blocked specifically on zoom, bring
-forward the feasibility investigation from item 8, not an unverified API promise.
+Current priority is the Sprawl embedding path: 10-02, then 10-09, then
+10-03 and 10-08, followed by 10-10 and 10-11. Navigation policy and the independent
+automation improvements remain queued. Keep the pane API small enough to deliver
+regional capture before taking on live transforms. Driver work is split into
+main-frame actions, waits, and frames; messaging ports, JSONL ingestion, and
+chunked uploads are separate deliverables.
 
-Lifecycle diagnostics belong in items 3, 4, and 8, not a separate late cleanup
-task. Report navigation failure, WebContent termination, cancellation, and stale
-results distinctly. Never silently reload a failed pane or label it settled.
+Transform feasibility is a stop/go gate. Its valid outcome may be narrower
+capabilities or a documented unsupported behavior. Detail transactions and
+capture-and-hold must follow what the investigation proves. If an embedder is
+blocked on zoom, the investigation can move earlier without promising those APIs.
+
+Lifecycle diagnostics belong within pane, capture, and presentation work rather
+than a final cleanup phase. Distinguish failure, cancellation, stale results, and
+WebContent termination; never silently reload or label a failed pane settled.
 
 ## Already delivered or partly covered
 
@@ -126,3 +149,22 @@ Each implementation needs its own small fixture and independent assertions:
 Start native behavior on macOS, then validate each contract on Linux and Windows.
 Advertise unsupported capabilities honestly during porting. Use disposable local
 fixtures and preserve the configured display and foreground focus.
+
+## Completion record for each chunk
+
+Before implementation, resolve the contract choices called out in the feature
+spec. Before marking it complete:
+
+1. Run its independent acceptance fixtures and the existing tests affected by the
+   change. Record commands, platform/backend versions, results, and artifacts.
+2. Verify native behavior on each claimed platform. Track unsupported or untested
+   ports separately; do not turn a macOS-only pass into an all-platform checkmark.
+3. Check error paths, ownership, bounds, and no-focus behavior as applicable.
+   Use disposable fixtures under temporary directories. GUI tests take display
+   placement from runtime configuration, never committed machine names.
+4. Update the feature status, this index, TODO.md, public help/docs, and capability
+   reporting together. Keep a short evidence record in the spec or a linked test
+   report. Commit a coherent verified chunk when authorized.
+
+Application binding demos can provide integration evidence, but Turf's regression
+suite must run without depending on an unrelated application's source checkout.
