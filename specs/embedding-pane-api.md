@@ -1,6 +1,6 @@
 # Host-owned panes, initial macOS API
 
-Updated 11/23/2026. This is the initial foundation for work item
+Updated 11/24/2026. This is the initial foundation for work item
 [10-02](feature-requests/10-02-embed-pane-lifecycle.md), not the complete zoom or
 capture API. It has not yet replaced the downstream embedding adapter.
 
@@ -44,7 +44,11 @@ must be finite, have width/height in 1..8192, and absolute x/y at most 10,000,00
 The parent may be flipped or unflipped. Detach preserves the browser document;
 attach reparents it and applies a new rectangle. Host resizing does not implicitly
 resize the pane. Call set_rect with the new geometry. Use a dedicated container
-to control z-order relative to host overlays.
+to control z-order relative to host overlays. Set the host container's
+`clipsToBounds = YES` when browser drawing must stay inside it. The macOS
+transform probe found that the default container rejected out-of-bounds input
+while still allowing browser pixels to paint beyond its bounds. Turf does not
+change the host container's clipping policy.
 
 Keep the parent alive while attached. Close or detach panes before destroying the
 host container/window. Do not release or modify Turf's private native views.
@@ -155,8 +159,8 @@ printed temporary directory. This establishes the macOS checks above, not an
 exhaustive leak proof or every IME implementation. Linux/Windows pane feasibility
 and runtime verification remain deferred, so work item 10-02 stays in progress.
 
-Direct capture, transforms, render-detail transactions, scroll scopes, and held
-frames are subsequent work items. No private WebKit API is used by this pane API.
+Direct capture is described below. Transforms, render-detail transactions, scroll
+scopes, and held frames remain subsequent work items. No private WebKit API is used by this pane API.
 
 Verified commands on macOS with Zig 0.17.0:
 
@@ -189,3 +193,81 @@ The first interactive host did not accept keyboard focus. Giving this test mode
 NSApplicationActivationPolicyRegular and calling finishLaunching fixed it.
 This was a test-host setup change, not a change to the embedded pane API. Hosts
 remain responsible for application activation and their native event loop.
+
+## Direct capture, macOS
+
+`turf_pane_capture(pane, id, options_json, timeout_ms)` accepts the existing
+screenshot JSON options: `{}`, `rect`, or `selector`, with optional `padding`.
+The same native implementation now serves the standalone socket and pane API.
+Selectors resolve in the main frame; no scrolling, focus, resizing, or page changes
+are performed. Region coordinates are top-left webview points, independent of
+host presentation transforms. Selector CSS coordinates are mapped using the
+measured viewport, as in automation screenshots. Regions clamp to the viewport
+and round outward; results include the actual region and pixel dimensions.
+
+Set the pane visible with set_visible when rendering is needed. The host window
+may remain hidden. Capture does not show a hidden pane/window for the caller;
+hidden content and suspended animation retain the underlying WebKit limitations.
+Browser captures exclude host overlays, shaders, and surrounding native chrome.
+Do not assume native scrollbars, protected media, or every GPU-backed surface
+will appear in a browser snapshot. No live GPU surface or atomic DOM/render
+snapshot is promised.
+
+A successfully accepted call produces one CAPTURED event, including errors,
+cancellation, timeout, and stale results. Invalid JSON/non-object options,
+invalid IDs/deadlines, and Busy are synchronous failures without an event.
+Option/region validation failures produce CAPTURE_INVALID; unmatched selectors
+produce CAPTURE_NOT_FOUND. Geometry/document races produce STALE. Byte/pixel
+limit failures produce RESULT_ERROR; native snapshot failures produce NATIVE_ERROR.
+JavaScript/native error text is copied into the event's existing borrowed text.
+
+After polling a successful CAPTURED event, call
+`turf_pane_take_capture(pane, event.request_id, &image)` once, before the next
+successful poll. The returned TurfPaneImage owns its PNG bytes independently of
+the pane. Its metadata includes request/document IDs, region, pixel width/height,
+and per-axis pixel-to-region scale. It remains valid after subsequent polls,
+navigation, close, or pane destruction. Call `turf_pane_image_release(&image)`
+exactly once after copying/decoding; release may run on any thread. Do not copy
+its ownership token. An image that is not taken is released by the next successful
+poll or pane destruction. Empty polls do not discard it.
+
+```c
+// Submit from the host main thread, then keep servicing the native event loop.
+turf_pane_capture(pane, 42, "{\"selector\":\"#panel\",\"padding\":8}", 5000);
+// In the host's event drain, after polling CAPTURED/SUCCESS with request_id 42:
+TurfPaneImage image = {0};
+if (turf_pane_take_capture(pane, 42, &image) == TURF_PANE_OK) {
+    // Copy/decode image.data[0..image.byte_count] in the host renderer.
+    // Place using image.region, image.scale_x and image.scale_y.
+    turf_pane_image_release(&image);
+}
+```
+
+Zig exposes `Pane.capture`, `Pane.takeCapture`, `Image.png`, `Image.info`, and
+`Image.deinit`. As with Pane ownership, do not copy an Image and release both
+copies. The C/Zig fixture checks image struct size and transfers/releases a real
+capture through the Zig wrapper. The ABI version remains 1; existing struct
+layouts and function signatures are unchanged. Pin a revision containing these
+additive exports; older ABI-1 libraries do not necessarily provide capture.
+
+Each pane allows one native or accepted/unconsumed capture, sharing the existing
+32 accepted-request limit with evaluation. Cancellation/timeout can be consumed
+before the native snapshot finishes; the capture slot remains occupied until that
+completion. Encoded PNG is limited to 16 MiB; preflight and resulting bitmap
+checks limit capture to 16,777,216 pixels. PNG encoding and WebKit internals may
+allocate transient buffers. These are capture limits, not a process/GPU memory
+ceiling. Hosts own the memory budget for images they have taken.
+
+Navigation, native process loss, close, and destroy follow the existing lifecycle
+rules. Pane geometry API changes invalidate pending capture conservatively,
+even when the caller restores the same rectangle. Selector geometry is checked
+before and after the snapshot. Movement away and back between observations or
+changes that preserve the same rectangle are not detected as an atomic freeze.
+
+Verification includes hidden-host PNG decoding and native pixel scale, exact
+selector/rect PNG equality, clipping/padding/errors, browser-only capture with a
+host overlay, queue bounds, cancellation, stale navigation/resize, owned-image
+survival after pane destruction, and repeated pending/untaken teardown. Standalone
+region tests compare PNG bytes against the pre-refactor executable. Downstream
+Lua/LÖVE decode and shader placement remain integration acceptance checks; those
+are not claimed from native tests alone. Other platforms remain deferred.

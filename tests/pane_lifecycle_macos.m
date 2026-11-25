@@ -7,7 +7,9 @@
 #include <string.h>
 
 #ifdef TURF_PANE_ZIG_TEST
-extern int TestZigPane(void *parent, size_t rectSize, size_t eventSize);
+extern int TestZigPane(void *parent, size_t rectSize, size_t eventSize,
+                       size_t imageSize);
+extern int TestZigCapture(TurfPane *pane, uint64_t id);
 #endif
 static int wakes = 0;
 static void wake(void *context) { (*(int *)context)++; }
@@ -80,7 +82,7 @@ int TestPaneLifecycle(void) {
     assert(turf_pane_abi_version() == 1);
 #ifdef TURF_PANE_ZIG_TEST
     assert(TestZigPane((__bridge void *)parent, sizeof(TurfPaneRect),
-                       sizeof(TurfPaneEvent)) == 0);
+                       sizeof(TurfPaneEvent), sizeof(TurfPaneImage)) == 0);
 #endif
     TurfPane *pane = NULL, *second = NULL;
     TurfPaneRect rect = {5, 10, 300, 200};
@@ -99,6 +101,15 @@ int TestPaneLifecycle(void) {
     assert(turf_pane_load_html(second, "<title>two</title>") == 0);
     assert(next(pane, TURF_PANE_LOADED, 0, 15));
     assert(next(second, TURF_PANE_LOADED, 0, 15));
+    assert(turf_pane_capture(pane, 90, "{}", 5000) == 0);
+    assert(next(pane, TURF_PANE_CAPTURED, 90, 10) && event.status == 0);
+#ifdef TURF_PANE_ZIG_TEST
+    assert(TestZigCapture(pane, 90) == 0);
+#else
+    TurfPaneImage image = {0};
+    assert(turf_pane_take_capture(pane, 90, &image) == 0);
+    turf_pane_image_release(&image);
+#endif
     evaluate(pane, 1, "document.title", "\"one\"");
     evaluate(second, 1, "document.title", "\"two\"");
     assert(wakes > 0);

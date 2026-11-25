@@ -21,7 +21,8 @@ enum {
   TURF_PANE_LOADED = 1,
   TURF_PANE_NAVIGATION_FAILED = 2,
   TURF_PANE_PROCESS_TERMINATED = 3,
-  TURF_PANE_EVALUATED = 4
+  TURF_PANE_EVALUATED = 4,
+  TURF_PANE_CAPTURED = 5
 };
 enum {
   TURF_PANE_SUCCESS = 0,
@@ -31,7 +32,9 @@ enum {
   TURF_PANE_RESULT_ERROR = 4,
   TURF_PANE_TIMEOUT = 5,
   TURF_PANE_PROCESS_ERROR = 6,
-  TURF_PANE_NATIVE_ERROR = 7
+  TURF_PANE_NATIVE_ERROR = 7,
+  TURF_PANE_CAPTURE_INVALID = 8,
+  TURF_PANE_CAPTURE_NOT_FOUND = 9
 };
 typedef struct TurfPaneRect {
   double x, y, width, height;
@@ -63,6 +66,26 @@ int turf_pane_load_url(TurfPane *, const char *url); // http, https, about
 // UTF-8 input/result limit, deadline 1..30000 ms. No mutation retry.
 int turf_pane_evaluate(TurfPane *, uint64_t id, const char *js,
                        uint32_t timeout_ms);
+// Same JSON options as automation screenshot: {}, rect or selector, padding.
+// One native or unread capture per pane, shared 32-request limit. 16 MiB PNG,
+// 16 million native pixels. Accepted capture completes with CAPTURED, including
+// failures/cancel/stale. Coordinates and region are top-left webview points.
+int turf_pane_capture(TurfPane *, uint64_t id, const char *options_json,
+                      uint32_t timeout_ms);
+typedef struct TurfPaneImage {
+  const unsigned char *data;
+  size_t byte_count;
+  uint64_t request_id, document_id;
+  uint32_t width, height;
+  TurfPaneRect region;
+  double scale_x, scale_y;
+  void *owner; // opaque ownership token; do not inspect or copy ownership
+} TurfPaneImage;
+// After polling successful CAPTURED, take once before the next successful poll.
+// Output owns PNG bytes independently of the pane. Release exactly once, on any
+// thread. Untaken images are freed by the next successful poll or destroy.
+int turf_pane_take_capture(TurfPane *, uint64_t id, TurfPaneImage *out);
+void turf_pane_image_release(TurfPaneImage *image);
 int turf_pane_cancel(TurfPane *,
                      uint64_t id); // cancels result ownership, not JS
 // has_event=0 when empty. Request results never silently dropped. Lifecycle

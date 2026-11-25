@@ -8,8 +8,9 @@ Dependencies in each spec are the actual prerequisites. Unknown platform behavio
 must be investigated before it becomes an API guarantee.
 
 The package export is complete in 9a0264a, with native macOS/Linux/Windows build
-and runtime verification. All other entries are planned, investigative, or
-deferred; writing these specs does not mark their features implemented.
+and runtime verification. The macOS pane implementation in 10-02 is also verified;
+its other-platform work is deferred. Remaining entries are planned, investigative,
+or deferred; writing these specs does not mark their features implemented.
 
 ## Sources and deduplication
 
@@ -38,7 +39,7 @@ checks. Original requests 00 through 04 remain source material; the matching
 | 10-00 | [Public Zig package export](10-00-embed-package-export.md) | Complete |
 | 10-01 | [Host navigation policy](10-01-embed-navigation-policy.md) | Planned |
 | 10-02 | [Host-owned pane and lifetime API](10-02-embed-pane-lifecycle.md) | macOS verified; other platforms deferred |
-| 10-03 | [Direct embedded regional capture](10-03-embed-regional-capture.md) | Planned |
+| 10-03 | [Direct embedded regional capture](10-03-embed-regional-capture.md) | macOS implementation; downstream integration pending |
 | 10-04 | [Independent automation connections](10-04-embed-connection-fairness.md) | Planned |
 | 10-05 | [Driver contract and selector clicks](10-05-embed-driver-actions.md) | Planned |
 | 10-06 | [Bounded condition waits](10-06-embed-condition-waits.md) | Planned |
@@ -58,6 +59,19 @@ automation improvements remain queued. Keep the pane API small enough to deliver
 regional capture before taking on live transforms. Driver work is split into
 main-frame actions, waits, and frames; messaging ports, JSONL ingestion, and
 chunked uploads are separate deliverables.
+
+The source `x/01-feature-requests.md` explicitly came from experiment 10,
+`10-combined-architecture`, on 11/20/2026. Its requested support is split across
+10-02 for pane ownership, 10-03 for direct capture, 10-08 for scoped scrolling and
+geometry, 10-09 for live transform feasibility, 10-10 for bounded detail/completion,
+and 10-11 for held-image handoff. These are existing requests, not new scope inferred
+from the experiment. The experiment is the behavioral reference, including its
+layout preservation and detail-update ordering.
+
+The generic probe's reattachment/magnification scrollbar defect is documented
+separately in the transform evidence report. Further workaround work is deferred
+unless it blocks the requested path. Do not block direct capture or basic embedding
+on it, and do not mark experiment 10 unsupported from that different test sequence.
 
 Transform feasibility is a stop/go gate. Its valid outcome may be narrower
 capabilities or a documented unsupported behavior. Detail transactions and

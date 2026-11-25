@@ -18,8 +18,10 @@ from screenshot_contract import SCENE, contract
 @contextmanager
 def window(binary, folder):
     endpoint = folder / 'control.sock'
+    page = folder / 'scene.html'
+    page.write_text('<!doctype html>' + SCENE)
     with (folder / 'host.log').open('w+') as log:
-        process = subprocess.Popen([str(binary), '--start-hidden', '--no-focus', '--automation-socket', str(endpoint)], stdout=log, stderr=log)
+        process = subprocess.Popen([str(binary), '--start-hidden', '--no-focus', '--automation-socket', str(endpoint), str(page)], stdout=log, stderr=log)
         try:
             wait(lambda: endpoint.exists() or process.poll() is not None)
             assert process.poll() is None
@@ -34,8 +36,7 @@ def window(binary, folder):
             shown = client.request(endpoint, 'show')
             assert shown['visible'] and not shown['focused']
             wait(lambda: client.request(endpoint, 'evaluate', {'expression':'document.readyState === "complete"'})['value'])
-            client.request(endpoint, 'evaluate', {'expression':'document.body.innerHTML=' + json.dumps(SCENE)})
-            wait(lambda: client.request(endpoint, 'evaluate', {'expression':'document.querySelector("#frame").contentDocument?.readyState === "complete"'})['value'])
+            wait(lambda: client.request(endpoint, 'evaluate', {'expression':'document.querySelector("#frame")?.contentDocument?.readyState === "complete"'})['value'])
             client.request(endpoint, 'evaluate', {'expression':'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))'})
             yield endpoint, process.pid
             client.request(endpoint, 'close')

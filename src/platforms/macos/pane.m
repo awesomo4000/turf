@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #import "../../../include/turf_pane.h"
+#import "screenshot.h"
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #include <math.h>
@@ -8,6 +9,8 @@
 static const size_t limit = 1024 * 1024;
 @interface TurfNativePaneRequest : NSObject
 @property uint64_t ident, document;
+@property uint32_t kind;
+@property NSDictionary *capture;
 @property BOOL finished;
 @property dispatch_source_t timer;
 @end
@@ -21,7 +24,8 @@ static const size_t limit = 1024 * 1024;
 @property NSMutableDictionary<NSNumber *, TurfNativePaneRequest *> *requests;
 @property NSMutableArray<NSDictionary *> *results, *notices;
 @property NSDictionary *last;
-@property uint64_t generation, lost;
+@property uint64_t generation, lost, geometry;
+@property BOOL capturePending, captureTaken;
 @property NSUInteger nativePending;
 @property BOOL closed, destroyed, wakeQueued;
 @property TurfPaneWake wake;
@@ -77,7 +81,8 @@ static const size_t limit = 1024 * 1024;
     r.timer = nil;
   }
   [self.results addObject:@{
-    @"kind" : @(TURF_PANE_EVALUATED),
+    @"kind" : @(r.kind),
+    @"capture" : r.capture ?: NSNull.null,
     @"status" : @(status),
     @"id" : @(r.ident),
     @"document" : @(r.document),
@@ -185,6 +190,7 @@ static void relinquish(TurfNativePaneOwner *p) {
     [p.view.window makeFirstResponder:nil];
 }
 static void setRect(TurfNativePaneOwner *p, TurfPaneRect r) {
+  p.geometry++;
   NSRect b = p.parent.bounds;
   p.view.frame = NSMakeRect(
       b.origin.x + r.x,
@@ -235,6 +241,7 @@ int turf_pane_attach(TurfPane *handle, void *parent, TurfPaneRect r) {
 }
 int turf_pane_detach(TurfPane *handle) {
   PANE(NO);
+  p.geometry++;
   relinquish(p);
   [p.view removeFromSuperview];
   p.parent = nil;
@@ -284,6 +291,7 @@ int turf_pane_evaluate(TurfPane *handle, uint64_t ident, const char *js,
     return TURF_PANE_BUSY;
   TurfNativePaneRequest *r = [TurfNativePaneRequest new];
   r.ident = ident;
+  r.kind = TURF_PANE_EVALUATED;
   r.document = p.generation;
   p.requests[@(ident)] = r;
   __weak TurfNativePaneOwner *weak = p;
@@ -349,6 +357,120 @@ int turf_pane_evaluate(TurfPane *handle, uint64_t ident, const char *js,
        }];
   return 0;
 }
+int turf_pane_capture(TurfPane *handle, uint64_t ident, const char *options,
+                      uint32_t timeout) {
+  PANE(NO);
+  NSString *source = string(options);
+  if (!ident || !source || timeout < 1 || timeout > 30000)
+    return TURF_PANE_INVALID;
+  id params = [NSJSONSerialization
+      JSONObjectWithData:[source dataUsingEncoding:NSUTF8StringEncoding]
+                 options:0
+                   error:nil];
+  if (![params isKindOfClass:NSDictionary.class])
+    return TURF_PANE_INVALID;
+  if (p.capturePending || p.requests.count >= 32 || p.requests[@(ident)])
+    return TURF_PANE_BUSY;
+  for (TurfNativePaneRequest *r in p.requests.allValues)
+    if (r.kind == TURF_PANE_CAPTURED)
+      return TURF_PANE_BUSY;
+  TurfNativePaneRequest *r = [TurfNativePaneRequest new];
+  r.ident = ident;
+  r.document = p.generation;
+  r.kind = TURF_PANE_CAPTURED;
+  p.requests[@(ident)] = r;
+  uint64_t geometry = p.geometry;
+  __weak TurfNativePaneOwner *weak = p;
+  __weak TurfNativePaneRequest *weakRequest = r;
+  r.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+                                   dispatch_get_main_queue());
+  dispatch_source_set_timer(
+      r.timer,
+      dispatch_time(DISPATCH_TIME_NOW, (int64_t)timeout * NSEC_PER_MSEC),
+      DISPATCH_TIME_FOREVER, NSEC_PER_MSEC);
+  dispatch_source_set_event_handler(r.timer, ^{
+    [weak finish:weakRequest
+          status:TURF_PANE_TIMEOUT
+            text:@"Capture deadline expired"];
+  });
+  dispatch_resume(r.timer);
+  p.capturePending = YES;
+  WKWebView *view = p.view;
+  turfScreenshot(
+      view, params, 16 * 1024 * 1024, 16 * 1024 * 1024,
+      ^BOOL {
+        TurfNativePaneOwner *owner = weak;
+        return owner && !owner.closed && !owner.destroyed && !r.finished &&
+               owner.view == view && owner.generation == r.document &&
+               owner.geometry == geometry;
+      },
+      ^(id result, NSInteger code, NSString *message) {
+        TurfNativePaneOwner *owner = weak;
+        if (!owner)
+          return;
+        owner.capturePending = NO;
+        if (owner.destroyed || r.finished)
+          return;
+        if (owner.generation != r.document || owner.geometry != geometry) {
+          [owner finish:r
+                 status:TURF_PANE_STALE
+                   text:@"Page or pane geometry changed during capture; retry"];
+          return;
+        }
+        uint32_t status = TURF_PANE_SUCCESS;
+        if (code == -32602)
+          status = TURF_PANE_CAPTURE_INVALID;
+        else if (code == -32004)
+          status = result[@"selector"] && [message hasPrefix:@"No element"]
+                       ? TURF_PANE_CAPTURE_NOT_FOUND
+                       : TURF_PANE_STALE;
+        else if (code == -32003)
+          status = TURF_PANE_RESULT_ERROR;
+        else if (code)
+          status = TURF_PANE_NATIVE_ERROR;
+        if (!status)
+          r.capture = result;
+        if ([message lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > limit)
+          message = @"Capture error text exceeds 1 MiB";
+        [owner finish:r status:status text:message ?: @"png"];
+      });
+  return 0;
+}
+int turf_pane_take_capture(TurfPane *handle, uint64_t ident,
+                           TurfPaneImage *out) {
+  PANE(YES);
+  if (!out || p.captureTaken ||
+      [p.last[@"kind"] unsignedIntValue] != TURF_PANE_CAPTURED ||
+      [p.last[@"status"] unsignedIntValue] != 0 ||
+      [p.last[@"id"] unsignedLongLongValue] != ident)
+    return TURF_PANE_INVALID;
+  NSDictionary *image = p.last[@"capture"], *region = image[@"region"];
+  NSData *bytes = image[@"data"];
+  TurfPaneRect rect = {[region[@"x"] doubleValue],
+                       [region[@"y"] doubleValue],
+                       [region[@"width"] doubleValue],
+                       [region[@"height"] doubleValue]};
+  uint32_t width = [image[@"width"] unsignedIntValue],
+           height = [image[@"height"] unsignedIntValue];
+  *out = (TurfPaneImage){bytes.bytes,
+                         bytes.length,
+                         ident,
+                         [p.last[@"document"] unsignedLongLongValue],
+                         width,
+                         height,
+                         rect,
+                         width / rect.width,
+                         height / rect.height,
+                         (void *)CFBridgingRetain(bytes)};
+  p.captureTaken = YES;
+  return 0;
+}
+void turf_pane_image_release(TurfPaneImage *image) {
+  if (!image || !image->owner)
+    return;
+  (void)CFBridgingRelease(image->owner);
+  memset(image, 0, sizeof(*image));
+}
 int turf_pane_cancel(TurfPane *handle, uint64_t ident) {
   PANE(YES);
   TurfNativePaneRequest *r = p.requests[@(ident)];
@@ -356,7 +478,9 @@ int turf_pane_cancel(TurfPane *handle, uint64_t ident) {
     return TURF_PANE_INVALID;
   [p finish:r
       status:TURF_PANE_CANCELLED
-        text:@"Result cancelled; JavaScript may still run"];
+        text:r.kind == TURF_PANE_CAPTURED
+                 ? @"Capture cancelled; native snapshot may still complete"
+                 : @"Result cancelled; JavaScript may still run"];
   return 0;
 }
 int turf_pane_poll(TurfPane *handle, TurfPaneEvent *out, int *has) {
@@ -368,6 +492,7 @@ int turf_pane_poll(TurfPane *handle, TurfPaneEvent *out, int *has) {
   if (!queue.count)
     return 0;
   p.last = queue.firstObject;
+  p.captureTaken = NO;
   [queue removeObjectAtIndex:0];
   NSDictionary *e = p.last;
   *out = (TurfPaneEvent){[e[@"kind"] unsignedIntValue],

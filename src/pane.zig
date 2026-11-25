@@ -14,6 +14,21 @@ pub const c = struct {
         document_id: u64,
         text: [*:0]const u8,
     };
+    pub const TurfPaneImage = extern struct {
+        data: [*]const u8,
+        byte_count: usize,
+        request_id: u64,
+        document_id: u64,
+        width: u32,
+        height: u32,
+        region: TurfPaneRect,
+        scale_x: f64,
+        scale_y: f64,
+        owner: ?*anyopaque,
+    };
+    pub extern fn turf_pane_capture(*TurfPane, u64, [*:0]const u8, u32) c_int;
+    pub extern fn turf_pane_take_capture(*TurfPane, u64, *TurfPaneImage) c_int;
+    pub extern fn turf_pane_image_release(*TurfPaneImage) void;
     pub const TurfPaneWake = ?*const fn (?*anyopaque) callconv(.c) void;
     pub const TURF_PANE_OK = 0;
     pub const TURF_PANE_INVALID = 1;
@@ -25,6 +40,7 @@ pub const c = struct {
     pub const TURF_PANE_NAVIGATION_FAILED = 2;
     pub const TURF_PANE_PROCESS_TERMINATED = 3;
     pub const TURF_PANE_EVALUATED = 4;
+    pub const TURF_PANE_CAPTURED = 5;
     pub const TURF_PANE_SUCCESS = 0;
     pub const TURF_PANE_CANCELLED = 1;
     pub const TURF_PANE_STALE = 2;
@@ -33,6 +49,8 @@ pub const c = struct {
     pub const TURF_PANE_TIMEOUT = 5;
     pub const TURF_PANE_PROCESS_ERROR = 6;
     pub const TURF_PANE_NATIVE_ERROR = 7;
+    pub const TURF_PANE_CAPTURE_INVALID = 8;
+    pub const TURF_PANE_CAPTURE_NOT_FOUND = 9;
     pub extern fn turf_pane_abi_version() u32;
     pub extern fn turf_pane_create(?*anyopaque, TurfPaneRect, TurfPaneWake, ?*anyopaque, *?*TurfPane) c_int;
     pub extern fn turf_pane_attach(*TurfPane, ?*anyopaque, TurfPaneRect) c_int;
@@ -51,6 +69,17 @@ pub const c = struct {
 pub const Rect = c.TurfPaneRect;
 pub const Event = c.TurfPaneEvent;
 pub const Wake = c.TurfPaneWake;
+/// Owns PNG bytes. Do not copy ownership; release once, independently of the pane.
+pub const Image = struct {
+    info: c.TurfPaneImage,
+    pub fn png(self: Image) []const u8 {
+        return self.info.data[0..self.info.byte_count];
+    }
+    pub fn deinit(self: *Image) void {
+        if (supported) c.turf_pane_image_release(&self.info);
+        self.* = undefined;
+    }
+};
 pub const Error = error{ InvalidArgument, WrongThread, Closed, Busy, Unsupported, NativeFailure };
 fn check(status: c_int) Error!void {
     return switch (status) {
@@ -107,6 +136,16 @@ pub const Pane = struct {
     pub fn evaluate(self: Pane, id: u64, js: [:0]const u8, timeout_ms: u32) Error!void {
         if (!supported) return error.Unsupported;
         try check(c.turf_pane_evaluate(self.handle, id, js, timeout_ms));
+    }
+    pub fn capture(self: Pane, id: u64, options_json: [:0]const u8, timeout_ms: u32) Error!void {
+        if (!supported) return error.Unsupported;
+        try check(c.turf_pane_capture(self.handle, id, options_json, timeout_ms));
+    }
+    pub fn takeCapture(self: Pane, id: u64) Error!Image {
+        if (!supported) return error.Unsupported;
+        var image: c.TurfPaneImage = undefined;
+        try check(c.turf_pane_take_capture(self.handle, id, &image));
+        return .{ .info = image };
     }
     pub fn cancel(self: Pane, id: u64) Error!void {
         if (!supported) return error.Unsupported;

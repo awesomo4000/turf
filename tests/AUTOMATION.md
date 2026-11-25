@@ -373,3 +373,84 @@ candidate-panel placement and dismissal. Click Finish test to close the fixture.
 It records text and trusted DOM events in `/tmp/turf-pane-ime.json`; inspect that
 file together with the human observations before recording a result. It does not
 claim an automatic pass or programmatically switch the system input source.
+
+## macOS transform investigation
+
+```sh
+TURF_TEST_SCREEN='your display name' python3 tests/pane_macos.py --mode transform
+
+# Build and launch for physical keyboard, IME, scrolling, and zoom checks:
+TURF_TEST_SCREEN='your display name' python3 tests/pane_macos.py --mode transform --interactive
+```
+
+This opt-in probe shows a window without activation at the selected display's
+lower-third center. The runner builds it automatically and prints its artifact
+directory. Use `--output-dir /tmp/turf-transform-results` to choose a directory.
+The `transform-native/` subdirectory holds five browser PNGs and report.json
+with viewport, snapshot timing, host/WebContent memory, and focus observations.
+It checks container scales, native hit testing, host overlay input, parent input
+clipping. Resize/reattach checks require the diagnostic switch described below.
+The final 80-transform phase takes no snapshots. `--sanitizers` runs automated
+native and ASan/UBSan variants; run it separately from `--interactive`.
+See [the evidence report](../specs/embedding-transform-evidence.md) before using
+these measurements as API guarantees. This does not measure a live render fence,
+physical gestures, GPU memory, or native 2x behavior when run on a 1x display.
+
+Set `TURF_PROBE_CAPTURE_HOST=1` to additionally save window-only screenshots for
+visual inspection. This requires macOS screen-capture access. The probe records
+capture exit codes; a failed capture does not establish visual correctness.
+`host-clipped.png` shows default container clipping and `host-explicit-clip.png`
+shows explicit `clipsToBounds = YES`.
+
+Append `--interactive` to the transform command for physical input checks after
+the automated phase. Click the input, try Japanese conversion, select text and
+right-click, then repeat with the Scale button. Try a trackpad scroll and let
+momentum stop without further input. Finish test closes the fixture. Inspect
+interactive.json and human observations separately from the automated report.
+This mode deliberately permits normal click-to-focus activation.
+
+### Standalone WebKit scrollbar reproduction
+
+```sh
+clang -fobjc-arc -Wall -Wextra -Werror tests/webkit_scrollbar_reattach_macos.m \
+  -framework Cocoa -framework WebKit -o /tmp/webkit-scrollbar-reattach
+TURF_TEST_SCREEN='your display name' /tmp/webkit-scrollbar-reattach /tmp/webkit-scrollbar-results
+```
+
+This fixture links no Turf code. It compares magnification in a fresh WKWebView
+with the same view after native removal/reattachment. Inspect baseline.png and
+reattached.png alongside the document-state report. Window-only capture requires
+screen-recording access. The overlapping-thumb defect reproduced on the tested
+system WebKit; successful artifact generation does not mean a visual pass.
+
+### Stable transform setup
+
+The default transform probe and its `--interactive` mode exercise container
+presentation scaling and native text input without detach/reattach or WebKit
+magnification/pageZoom. They do not reload the page as test cleanup. The known
+system WebKit scrollbar defect belongs to the separate standalone reproduction.
+For targeted diagnosis only, `TURF_PROBE_REATTACH_DIAGNOSTIC=1` enables native
+reattachment checks, `TURF_PROBE_BROWSER_ZOOM=1` enables browser zoom comparisons,
+and `TURF_PROBE_RELOAD_DIAGNOSTIC=1` enables the diagnostic reload. These switches
+are not required for ordinary embedder or capture tests. Fractional native
+text geometry is checked, but this is not the experiment 10 detail scheduler.
+
+### Direct pane capture
+
+```sh
+python3 tests/pane_macos.py --mode capture --sanitizers
+```
+
+This hidden-host suite needs a native macOS session but does not show a window.
+The default `--mode all` also includes capture. It verifies encoded PNGs and scale,
+selector/rect parity, host-overlay exclusion, validation, cancellation/capacity,
+stale navigation/geometry, C-owned results surviving pane destruction, and pending
+or untaken-image teardown with weak ownership checks. It reports a small sequential
+capture timing sample, including event-loop polling, not a promised frame rate.
+`zig build test-pane-build` plus `zig-out/bin/pane-lifecycle` additionally exercises
+capture submission, cancellation, image layout, and ownership through Zig.
+
+The socket screenshot runner now launches directly into its disposable fixture
+file rather than racing the startup document with DOM injection. Its optional
+baseline comparison accepts both older responses without region and current
+responses with region, while comparing PNG bytes and existing fields exactly.

@@ -1,6 +1,6 @@
 # Live transform and completion feasibility
 
-Status: Investigation. Updated 11/22/2026.
+Status: Investigation, initial macOS public-API probe passed. Updated 11/24/2026.
 
 [Backlog and shared verification rules](10-embedding-backlog.md)
 
@@ -44,3 +44,10 @@ Shipping a universal render fence, GPU sharing, or committing to private WebKit 
 [Source findings and pending native probes](../embedding-transform-evidence.md).
 The downstream experiment depends on private fixed-layout and presentation
 selectors; no equivalent public guarantee has been demonstrated yet.
+
+The 11/24/2026 probe verified layout-preserving container scale, native hit-tested
+clicks, overlapping host control routing, input clipping, resize/reattach, and
+80 scale reversals on a 1x display. Page zoom/magnification did not preserve the
+CSS viewport. See the evidence report for measurements and remaining Retina,
+visual/input, momentum, completion, and GPU-memory gates. No transform API is
+promised yet.

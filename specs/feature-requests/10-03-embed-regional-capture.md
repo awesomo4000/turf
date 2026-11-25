@@ -1,6 +1,6 @@
 # Direct embedded regional capture
 
-Status: Planned. Updated 11/22/2026.
+Status: macOS native checks passed; downstream integration pending. Updated 11/24/2026.
 
 [Backlog and shared verification rules](10-embedding-backlog.md)
 
@@ -38,3 +38,20 @@ backlog; a passing compile alone is not native runtime verification.
 ## Out of scope
 
 Raw RGBA, GPU texture sharing, zero-copy claims, video capture, and Turf-managed frame holding.
+
+## Implementation record
+
+The C/Zig pane API now exposes capture and independently owned PNG results using
+the same macOS engine as socket screenshots. See [the pane contract](../embedding-pane-api.md#direct-capture-macos)
+for ownership, bounded work, statuses, and tests. The standalone scrollbar
+reproduction is separate from this feature. Lua/LÖVE decoding/placement and
+host-effect demonstration remain downstream verification, followed by ports.
+
+Verified 11/24/2026 on macOS 27.2.1 arm64 with Zig 0.17.0, Apple Clang 21.0.0,
+and WebKit 22625.2.8.11.9. Normal and ASan/UBSan pane suites passed, including
+capture and pending/untaken teardown. Hidden-host capture used native 2x scale;
+20 sequential 80x50-point crops averaged 13.06 ms including polling, largest PNG
+687 bytes. This small fixture is not a frame-rate guarantee. The 1x socket suite
+passed exact pre-refactor full-image comparison and regional pixel checks.
+C/Zig image transfer, the independent package consumer, and existing hidden/visible
+embedder lifecycle regressions passed. No user focus activation was observed.

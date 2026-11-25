@@ -118,6 +118,8 @@ An initial macOS host-owned pane API is also available through `turf.pane.Pane`
 and `zig build pane` for C/FFI hosts. It attaches to a host NSView and leaves the
 application/event loop with the host. See the [pane API contract](specs/embedding-pane-api.md)
 for supported operations, ownership, limits, and the remaining verification gates.
+Direct macOS pane capture returns owned in-memory PNGs through the C/Zig API,
+using the same rect/selector/padding implementation as automation screenshots.
 
 ### Usage
 

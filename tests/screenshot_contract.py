@@ -85,7 +85,9 @@ def contract(endpoint, folder, baseline):
     assert full['region'] == {'x':0,'y':0,**viewport}
     assert request({}) == full, 'static no-argument screenshot changed'
     if baseline:
-        assert {k:v for k,v in full.items() if k != 'region'} == baseline, 'legacy PNG response fields changed'
+        assert {k:v for k,v in full.items() if k != 'region'} == {k:v for k,v in baseline.items() if k != 'region'}, 'legacy PNG response fields changed'
+        if 'region' in baseline:
+            assert full['region'] == baseline['region'], 'full viewport region changed'
     full_rows = raster(full)
     sx, sy = full['width']/viewport['width'], full['height']/viewport['height']
     assert sx > 0 and sy > 0
